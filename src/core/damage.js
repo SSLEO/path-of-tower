@@ -2,7 +2,7 @@ const MAX_ELEMENT_MULTIPLIER = 2;
 
 /**
  * @param {number} base
- * @param {'fire'|'water'|'physical'} element
+ * @param {'fire'|'cold'|'physical'} element
  * @param {Record<string, number>} resist monster multipliers (0 immune, 1 normal, >1 weak)
  * @param {{damagePct?: number, elementDamagePct?: Record<string, number>, weakened?: Record<string, number>}} [mods]
  * @returns {number} non-negative integer

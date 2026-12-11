@@ -1,7 +1,7 @@
 import { TOWERS } from '../data/towers.js';
 import { SUPPORTS } from '../data/supports.js';
 import { MONSTERS } from '../data/monsters.js';
-import { createTower, attachSupport, resolveAttack } from './tower.js';
+import { createTower, attachSupport, canAttach, resolveAttack } from './tower.js';
 import { rollChoices } from './draft.js';
 
 const BASIC_TOWER = 'arrow';
@@ -62,48 +62,37 @@ export function placeTower(run, towerId, cell) {
     run.setupLeft -= 1;
     return true;
   }
-  if (run.state === 'reward' && run.reward && !run.reward.towerPlaced) {
+  // A reward is ONE pick: an extra tower or one support, never both.
+  if (run.state === 'reward' && run.reward && !run.reward.picked) {
     if (!run.reward.towerChoices.includes(towerId)) return false;
     run.towers.push(createTower(towerId, cell));
-    run.reward.towerPlaced = true;
+    run.reward.picked = true;
     return true;
   }
   return false;
 }
 
-function canAcceptSupport(tower, supportId) {
-  return tower.supports.length < 2 && !tower.supports.includes(supportId);
-}
-
 export function pickSupport(run, supportId, towerIndex) {
-  if (run.state !== 'reward' || !run.reward || run.reward.supportPicked) return false;
+  if (run.state !== 'reward' || !run.reward || run.reward.picked) return false;
   if (!run.reward.supportChoices.includes(supportId)) return false;
   const tower = run.towers[towerIndex];
   if (!tower || !attachSupport(tower, supportId)) return false;
-  run.reward.supportPicked = true;
+  run.reward.picked = true;
   return true;
 }
 
+/** The tower option is always offered while a cell is free; supports are drawn at random. */
 function buildReward(run) {
-  const count = run.mods.choiceCount;
-  const towerChoices = freeCells(run).length > 0 ? rollChoices(Object.keys(TOWERS), count, run.rng) : [];
-  const supportPool = Object.keys(SUPPORTS).filter((id) => run.towers.some((t) => canAcceptSupport(t, id)));
-  const supportChoices = rollChoices(supportPool, count, run.rng);
-  return {
-    towerChoices,
-    supportChoices,
-    towerPlaced: towerChoices.length === 0,
-    supportPicked: supportChoices.length === 0,
-  };
+  const towerChoices = freeCells(run).length > 0 ? [BASIC_TOWER] : [];
+  const supportPool = Object.keys(SUPPORTS).filter((id) => run.towers.some((t) => canAttach(t, id)));
+  const supportChoices = rollChoices(supportPool, run.mods.choiceCount, run.rng);
+  return { towerChoices, supportChoices, picked: towerChoices.length === 0 && supportChoices.length === 0 };
 }
 
 export function rerollReward(run) {
   if (run.state !== 'reward' || !run.reward || run.rerollsLeft <= 0) return false;
-  const reward = run.reward;
-  if (reward.towerPlaced && reward.supportPicked) return false;
-  const fresh = buildReward(run);
-  if (!reward.towerPlaced) reward.towerChoices = fresh.towerChoices;
-  if (!reward.supportPicked) reward.supportChoices = fresh.supportChoices;
+  if (run.reward.picked || run.reward.supportChoices.length === 0) return false;
+  run.reward.supportChoices = buildReward(run).supportChoices;
   run.rerollsLeft -= 1;
   return true;
 }
@@ -124,7 +113,7 @@ function buildQueue(wave) {
 export function startNextPhase(run) {
   const ready =
     (run.state === 'setup' && run.setupLeft === 0) ||
-    (run.state === 'reward' && run.reward && run.reward.towerPlaced && run.reward.supportPicked);
+    (run.state === 'reward' && run.reward && run.reward.picked);
   if (!ready) return false;
   run.phaseIndex += 1;
   run.reward = null;

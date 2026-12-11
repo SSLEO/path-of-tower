@@ -85,40 +85,36 @@ export function renderRunPanel(root, { run, selection, earned }, h) {
     rows.push(el('p', {}, '전투 중…'));
   } else if (run.state === 'reward') {
     const r = run.reward;
-    rows.push(el('p', {}, '페이즈 보상: 타워 1개 설치 + 보조 스킬 1개'));
-    if (!r.towerPlaced) {
-      rows.push(el('p', {}, '① 설치할 타워를 고른 뒤, 초록 칸을 클릭'));
+    rows.push(el('p', {}, r.picked ? '선택 완료. 다음 페이즈로 넘어가세요.' : '보상: 아래 중 하나만 고를 수 있습니다.'));
+    if (!r.picked) {
+      const options = [
+        ...r.towerChoices.map((id) =>
+          button(`${TOWERS[id].name} 추가 설치`, () => h.onSelectTower(id), { selected: selection.tower === id }),
+        ),
+        ...r.supportChoices.map((id) =>
+          button(`${SUPPORTS[id].name} — ${SUPPORTS[id].desc}`, () => h.onSelectSupport(id), {
+            selected: selection.support === id,
+          }),
+        ),
+      ];
+      rows.push(el('div', { className: 'list' }, options));
       rows.push(
         el(
-          'div',
-          { className: 'row' },
-          r.towerChoices.map((id) =>
-            button(`${TOWERS[id].name}`, () => h.onSelectTower(id), { selected: selection.tower === id }),
-          ),
+          'p',
+          { className: 'hint' },
+          selection.tower
+            ? '초록 칸을 클릭해 타워를 놓으세요.'
+            : selection.support
+              ? '스킬을 끼울 타워를 클릭하세요. (슬롯 2칸, 원소는 타워당 1개)'
+              : '하나를 고르세요.',
         ),
       );
-    } else {
-      rows.push(el('p', {}, '① 타워 설치 완료'));
-    }
-    if (!r.supportPicked) {
-      rows.push(el('p', {}, '② 보조 스킬을 고른 뒤, 끼울 타워를 클릭'));
-      rows.push(
-        el(
-          'div',
-          { className: 'row' },
-          r.supportChoices.map((id) =>
-            button(SUPPORTS[id].name, () => h.onSelectSupport(id), { selected: selection.support === id }),
-          ),
-        ),
-      );
-    } else {
-      rows.push(el('p', {}, '② 보조 스킬 선택 완료'));
     }
     rows.push(
       button(`리롤 (남은 ${run.rerollsLeft})`, h.onReroll, {
-        disabled: run.rerollsLeft <= 0 || (r.towerPlaced && r.supportPicked),
+        disabled: run.rerollsLeft <= 0 || r.picked || r.supportChoices.length === 0,
       }),
-      button('다음 페이즈', h.onNext, { disabled: !(r.towerPlaced && r.supportPicked) }),
+      button('다음 페이즈', h.onNext, { disabled: !r.picked }),
     );
   } else {
     const won = run.state === 'won';
@@ -140,7 +136,7 @@ export function runSignature(run, selection) {
     run.lives,
     run.setupLeft,
     run.rerollsLeft,
-    r ? `${r.towerChoices.join('+')}|${r.supportChoices.join('+')}|${r.towerPlaced}|${r.supportPicked}` : '-',
+    r ? `${r.towerChoices.join('+')}|${r.supportChoices.join('+')}|${r.picked}` : '-',
     selection.tower,
     selection.support,
     run.state === 'won' ? runPoints(run) : 0,

@@ -4,6 +4,7 @@ import { MAPS } from '../src/data/maps.js';
 import { createRng } from '../src/core/rng.js';
 import { createRun, placeTower, pickSupport, startNextPhase, tickRun, freeCells } from '../src/core/run.js';
 import { buildModifiers } from '../src/core/passives.js';
+import { canAttach } from '../src/core/tower.js';
 import { defaultSave } from '../src/core/save.js';
 
 const args = Object.fromEntries(
@@ -41,12 +42,13 @@ function playOne(map, seed) {
       seconds += DT;
     } else {
       const r = run.reward;
-      if (r.towerChoices.length > 0) {
-        placeTower(run, r.towerChoices[Math.floor(rng() * r.towerChoices.length)], pickCell(run, rng));
-      }
-      if (r.supportChoices.length > 0) {
+      // One pick per reward: an extra tower 40% of the time (when offered), otherwise a random support.
+      const wantTower = r.towerChoices.length > 0 && (r.supportChoices.length === 0 || rng() < 0.4);
+      if (wantTower) {
+        placeTower(run, r.towerChoices[0], pickCell(run, rng));
+      } else if (r.supportChoices.length > 0) {
         const support = r.supportChoices[Math.floor(rng() * r.supportChoices.length)];
-        const targets = run.towers.map((t, i) => i).filter((i) => run.towers[i].supports.length < 2 && !run.towers[i].supports.includes(support));
+        const targets = run.towers.map((t, i) => i).filter((i) => canAttach(run.towers[i], support));
         if (targets.length > 0) pickSupport(run, support, targets[Math.floor(rng() * targets.length)]);
       }
       if (!startNextPhase(run)) break;

@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calcDamage } from '../src/core/damage.js';
 
-const normal = { fire: 1, water: 1, physical: 1 };
+const normal = { fire: 1, cold: 1, physical: 1 };
 
 test('immune monsters (resist 0) take no damage', () => {
   assert.equal(calcDamage(10, 'fire', { ...normal, fire: 0 }), 0);
 });
 
 test('weak monsters take multiplied damage', () => {
-  assert.equal(calcDamage(10, 'water', { ...normal, water: 1.5 }), 15);
+  assert.equal(calcDamage(10, 'cold', { ...normal, cold: 1.5 }), 15);
 });
 
 test('damagePct raises all damage', () => {
@@ -19,7 +19,7 @@ test('damagePct raises all damage', () => {
 test('elementDamagePct applies only to its element', () => {
   const mods = { elementDamagePct: { fire: 50 } };
   assert.equal(calcDamage(10, 'fire', normal, mods), 15);
-  assert.equal(calcDamage(10, 'water', normal, mods), 10);
+  assert.equal(calcDamage(10, 'cold', normal, mods), 10);
 });
 
 test('damagePct and elementDamagePct multiply together', () => {

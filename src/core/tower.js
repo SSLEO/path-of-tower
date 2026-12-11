@@ -15,11 +15,28 @@ export function createTower(towerId, cell) {
   return { id: towerId, def, cell: [cell[0], cell[1]], supports: [] };
 }
 
-export function attachSupport(tower, supportId) {
-  if (!SUPPORTS[supportId]) return false;
+/** Whether `supportId` could be attached right now: known, free slot, not a duplicate, one element support at most. */
+export function canAttach(tower, supportId) {
+  const support = SUPPORTS[supportId];
+  if (!support) return false;
   if (tower.supports.length >= MAX_SLOTS || tower.supports.includes(supportId)) return false;
+  if (support.effect.type === 'element' && elementEffect(tower)) return false;
+  return true;
+}
+
+export function attachSupport(tower, supportId) {
+  if (!canAttach(tower, supportId)) return false;
   tower.supports.push(supportId);
   return true;
+}
+
+function elementEffect(tower) {
+  return effectsOf(tower).find((e) => e.type === 'element');
+}
+
+/** physical unless an element support has converted the tower. */
+export function towerElement(tower) {
+  return elementEffect(tower)?.element ?? tower.def.element;
 }
 
 export function towerRange(tower) {
@@ -98,9 +115,12 @@ export function resolveAttack(tower, monsters, mods = {}) {
     .filter((e) => statusTypes.includes(e.type))
     .map((e) => (e.element ? { type: e.type, value: e.value, element: e.element } : { type: e.type, value: e.value }));
 
+  const element = towerElement(tower);
+  const baseDamage = tower.def.damage * (elementEffect(tower)?.damageMult ?? 1);
+
   return ordered.map((m) => ({
     uid: m.uid,
-    damage: calcDamage(tower.def.damage, tower.def.element, m.resist, { ...mods, weakened: m.status?.weakened }),
+    damage: calcDamage(baseDamage, element, m.resist, { ...mods, weakened: m.status?.weakened }),
     statuses: statuses.map((s) => ({ ...s })),
   }));
 }

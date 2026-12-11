@@ -1,5 +1,5 @@
 // resist multiplier per element: 0 = immune, 1 = normal, >1 = weak. speed is cells per second.
-const r = (fire, water, physical) => ({ fire, water, physical });
+const r = (fire, cold, physical) => ({ fire, cold, physical });
 
 export const MONSTERS = {
   slime: { id: 'slime', name: '슬라임', hp: 40, speed: 1.0, resist: r(1, 1, 1) },

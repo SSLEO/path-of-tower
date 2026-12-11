@@ -13,6 +13,7 @@ import {
 import { buildModifiers, canAllocate, allocate } from './core/passives.js';
 import { loadSave, writeSave, awardRun, unlockedMaps, safeStorage } from './core/save.js';
 import { clampDt } from './core/time.js';
+import { canAttach } from './core/tower.js';
 import { cellFromPoint } from './core/grid.js';
 import { CELL_SIZE, sizeCanvas, drawRun } from './render/canvas.js';
 import { renderMapScreen, renderPassiveScreen, renderRunPanel, runSignature } from './ui/screens.js';
@@ -80,8 +81,9 @@ function highlightCells() {
   if (!run) return [];
   if (run.state === 'setup') return freeCells(run);
   if (run.state === 'reward' && run.reward) {
-    if (!run.reward.towerPlaced && selection.tower) return freeCells(run);
-    if (!run.reward.supportPicked && selection.support) return run.towers.map((t) => t.cell);
+    if (run.reward.picked) return [];
+    if (selection.tower) return freeCells(run);
+    if (selection.support) return run.towers.filter((t) => canAttach(t, selection.support)).map((t) => t.cell);
   }
   return [];
 }

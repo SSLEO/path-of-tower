@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTower, attachSupport, resolveAttack } from '../src/core/tower.js';
+import { createTower, attachSupport, canAttach, towerElement, resolveAttack } from '../src/core/tower.js';
 
-const normal = { fire: 1, water: 1, physical: 1 };
+const normal = { fire: 1, cold: 1, physical: 1 };
 const mon = (uid, x, y, extra = {}) => ({ uid, hpNow: 100, pos: [x, y], resist: normal, status: {}, ...extra });
 const arrow = () => createTower('arrow', [0, 0]); // physical, damage 10, range 3
 const uids = (hits) => hits.map((h) => h.uid);
@@ -23,6 +23,41 @@ test('attachSupport allows two distinct known supports only', () => {
   assert.equal(attachSupport(t, 'chain'), true);
   assert.equal(attachSupport(t, 'slow'), false, 'third slot');
   assert.deepEqual(t.supports, ['split', 'chain']);
+});
+
+test('a tower is physical until an element support is attached', () => {
+  const t = arrow();
+  assert.equal(towerElement(t), 'physical');
+  assert.equal(attachSupport(t, 'element-fire'), true);
+  assert.equal(towerElement(t), 'fire');
+});
+
+test('a tower takes only one element support, and canAttach agrees with attachSupport', () => {
+  const t = arrow();
+  attachSupport(t, 'element-fire');
+  assert.equal(canAttach(t, 'element-cold'), false);
+  assert.equal(attachSupport(t, 'element-cold'), false);
+  assert.equal(canAttach(t, 'split'), true);
+  assert.equal(canAttach(t, 'nope'), false);
+  attachSupport(t, 'split');
+  assert.equal(canAttach(t, 'chain'), false, 'slots are full');
+});
+
+test('an element support changes the damage element and scales damage', () => {
+  const fire = arrow();
+  attachSupport(fire, 'element-fire');
+  const ghost = mon(1, 1, 0, { resist: { ...normal, physical: 0, fire: 1.5 } });
+  assert.equal(resolveAttack(arrow(), [ghost], {})[0].damage, 0, 'plain arrow cannot hurt it');
+  assert.equal(resolveAttack(fire, [ghost], {})[0].damage, 21, '10 x 1.4 x 1.5');
+  const imp = mon(2, 1, 0, { resist: { ...normal, fire: 0 } });
+  assert.equal(resolveAttack(fire, [imp], {})[0].damage, 0, 'fire is still resisted by fire-immune monsters');
+});
+
+test('element damage passives apply to the converted element, not to physical', () => {
+  const fire = arrow();
+  attachSupport(fire, 'element-fire');
+  const hit = resolveAttack(fire, [mon(1, 1, 0)], { elementDamagePct: { fire: 100, physical: 500 } })[0];
+  assert.equal(hit.damage, 28, '10 x 1.4 x 2');
 });
 
 test('no monster in range gives no hits', () => {

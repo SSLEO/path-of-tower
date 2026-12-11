@@ -1,10 +1,11 @@
 import { MONSTERS } from '../data/monsters.js';
 import { SUPPORTS } from '../data/supports.js';
+import { towerElement } from '../core/tower.js';
 import { ELEMENTS } from '../data/elements.js';
 
 export const CELL_SIZE = 64;
-const ELEMENT_COLOR = { fire: '#ef4444', water: '#38bdf8', physical: '#d1d5db' };
-const ELEMENT_LABEL = { fire: '불', water: '물', physical: '물리' };
+const ELEMENT_COLOR = { fire: '#ef4444', cold: '#38bdf8', physical: '#d1d5db' };
+const ELEMENT_LABEL = { fire: '불', cold: '냉기', physical: '물리' };
 
 export function sizeCanvas(canvas, grid) {
   canvas.width = grid.w * CELL_SIZE;
@@ -64,7 +65,7 @@ export function drawRun(ctx, run, view = {}) {
 
   for (const tower of run.towers) {
     const [cx, cy] = center(tower.cell);
-    ctx.fillStyle = ELEMENT_COLOR[tower.def.element];
+    ctx.fillStyle = ELEMENT_COLOR[towerElement(tower)];
     ctx.fillRect(cx - 22, cy - 22, 44, 44);
     ctx.fillStyle = '#111827';
     ctx.font = 'bold 13px sans-serif';

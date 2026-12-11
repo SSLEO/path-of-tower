@@ -10,9 +10,9 @@ import { PASSIVES } from '../src/data/passives.js';
 const cellKey = ([x, y]) => `${x},${y}`;
 
 test('content counts match the spec', () => {
-  assert.deepEqual(ELEMENTS, ['fire', 'water', 'physical']);
-  assert.equal(Object.keys(TOWERS).length, 3);
-  assert.equal(Object.keys(SUPPORTS).length, 9);
+  assert.deepEqual(ELEMENTS, ['fire', 'cold', 'physical']);
+  assert.deepEqual(Object.keys(TOWERS), ['arrow'], 'only the basic tower exists; elements come from supports');
+  assert.equal(Object.keys(SUPPORTS).length, 11);
   assert.equal(MAPS.length, 3);
   for (const map of MAPS) {
     assert.ok(map.waves.length >= 8 && map.waves.length <= 10, `${map.id} waves=${map.waves.length}`);
@@ -41,10 +41,10 @@ test('towers use valid elements and positive stats', () => {
 });
 
 test('support effects use known types and weaken names an element', () => {
-  const types = ['split', 'chain', 'slow', 'poison', 'pierce', 'range', 'weaken'];
+  const types = ['split', 'chain', 'slow', 'poison', 'pierce', 'range', 'weaken', 'element'];
   for (const support of Object.values(SUPPORTS)) {
     assert.ok(types.includes(support.effect.type), support.id);
-    if (support.effect.type === 'weaken') {
+    if (support.effect.type === 'weaken' || support.effect.type === 'element') {
       assert.ok(ELEMENTS.includes(support.effect.element), support.id);
     }
   }
@@ -53,6 +53,19 @@ test('support effects use known types and weaken names an element', () => {
     .map((s) => s.effect.element)
     .sort();
   assert.deepEqual(weakenElements, [...ELEMENTS].sort());
+});
+
+test('every support has a short description for the reward screen', () => {
+  for (const s of Object.values(SUPPORTS)) {
+    assert.ok(typeof s.desc === 'string' && s.desc.length >= 4, s.id);
+  }
+});
+
+test('fire and cold can each be added by an element support, physical is the default', () => {
+  const elementSupports = Object.values(SUPPORTS).filter((s) => s.effect.type === 'element');
+  assert.deepEqual(elementSupports.map((s) => s.effect.element).sort(), ['cold', 'fire']);
+  for (const s of elementSupports) assert.ok(s.effect.damageMult > 0, s.id);
+  assert.equal(TOWERS.arrow.element, 'physical');
 });
 
 test('every monster defines a resist multiplier for every element', () => {
