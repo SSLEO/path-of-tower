@@ -1,0 +1,11 @@
+{
+  "name": "path-of-tower",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Path of Tower (working title): short-run roguelike tower defense",
+  "scripts": {
+    "test": "node --test",
+    "serve": "node tools/serve.mjs"
+  }
+}
