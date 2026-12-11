@@ -30,6 +30,11 @@ const defs = [
   elem('cold3', '냉기 III', 8, 'cold2', 'cold', 40),
   elem('cold4', '냉기 IV', 14, 'cold3', 'cold', 60),
 
+  elem('lightning1', '전기 I', 2, 'dmg1', 'lightning', 15),
+  elem('lightning2', '전기 II', 4, 'lightning1', 'lightning', 25),
+  elem('lightning3', '전기 III', 8, 'lightning2', 'lightning', 40),
+  elem('lightning4', '전기 IV', 14, 'lightning3', 'lightning', 60),
+
   elem('phys1', '물리 I', 2, 'dmg1', 'physical', 15),
   elem('phys2', '물리 II', 4, 'phys1', 'physical', 25),
   elem('phys3', '물리 III', 8, 'phys2', 'physical', 40),
