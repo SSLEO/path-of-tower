@@ -1,7 +1,7 @@
 import { TOWERS } from '../data/towers.js';
 import { SUPPORTS } from '../data/supports.js';
 import { MONSTERS } from '../data/monsters.js';
-import { createTower, attachSupport, canAttach, resolveAttack } from './tower.js';
+import { createTower, attachSupport, canAttach, towerElement, resolveAttack } from './tower.js';
 import { rollChoices } from './draft.js';
 
 const BASIC_TOWER = 'arrow';
@@ -28,6 +28,7 @@ export function createRun(map, mods, rng) {
     queue: [],
     nextUid: 1,
     reward: null,
+    events: [],
     rerollsLeft: mods.rerolls,
     awarded: false,
   };
@@ -163,6 +164,7 @@ function applyStatus(monster, status) {
 
 export function tickRun(run, dt) {
   if (run.state !== 'combat' || !(dt > 0)) return;
+  run.events = []; // what happened during this tick, for the screen to turn into effects
   run.clock += dt;
 
   while (run.queue.length > 0 && run.queue[0].time <= run.clock) spawnMonster(run, run.queue.shift().monster);
@@ -190,11 +192,14 @@ export function tickRun(run, dt) {
         tower.cooldownLeft = 0;
         break;
       }
+      const element = towerElement(tower);
       for (const hit of hits) {
         const target = run.monsters.find((m) => m.uid === hit.uid);
         if (!target) continue;
         target.hpNow -= hit.damage;
         hit.statuses.forEach((st) => applyStatus(target, st));
+        run.events.push({ type: 'shot', from: [...tower.cell], to: [...target.pos], element });
+        run.events.push({ type: 'hit', pos: [...target.pos], damage: hit.damage, element });
       }
       tower.cooldownLeft += tower.def.cooldown;
     }
@@ -202,9 +207,13 @@ export function tickRun(run, dt) {
 
   const survivors = [];
   for (const m of run.monsters) {
-    if (m.hpNow <= 0) continue;
+    if (m.hpNow <= 0) {
+      run.events.push({ type: 'kill', pos: [...m.pos], id: m.id });
+      continue;
+    }
     if (m.progress >= end) {
       run.lives = Math.max(0, run.lives - 1);
+      run.events.push({ type: 'leak', pos: [...m.pos] });
       continue;
     }
     survivors.push(m);

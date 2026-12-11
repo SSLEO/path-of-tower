@@ -20,6 +20,7 @@ const wave = (...spawns) => ({ spawns });
 export const MAPS = [
   {
     id: 'meadow',
+    theme: { ground: '#2f6b3a', groundAlt: '#2a6035', path: '#b08d57', pathEdge: '#7a5f35' },
     name: '초원',
     grid: { w: 10, h: 8, blocked: [] },
     path: route([0, 1], [9, 1], [9, 3], [0, 3], [0, 5], [9, 5]),
@@ -40,6 +41,7 @@ export const MAPS = [
   },
   {
     id: 'cave',
+    theme: { ground: '#2b3345', groundAlt: '#262d3d', path: '#6b7280', pathEdge: '#3f4654' },
     name: '동굴',
     grid: { w: 10, h: 8, blocked: [] },
     path: route([0, 6], [0, 0], [4, 0], [4, 6], [8, 6], [8, 0], [9, 0]),
@@ -60,6 +62,7 @@ export const MAPS = [
   },
   {
     id: 'ruins',
+    theme: { ground: '#6b5b3e', groundAlt: '#615336', path: '#c9b98a', pathEdge: '#8c7b52' },
     name: '폐허',
     grid: { w: 10, h: 8, blocked: [] },
     path: route([0, 0], [9, 0], [9, 7], [1, 7], [1, 2], [7, 2], [7, 5], [3, 5]),

@@ -25,6 +25,26 @@ test('every map gives exactly 5 lives', () => {
   for (const map of MAPS) assert.equal(map.lives, 5, map.id);
 });
 
+test('every map has its own colour theme so the three maps look different', () => {
+  const grounds = new Set();
+  for (const map of MAPS) {
+    for (const key of ['ground', 'groundAlt', 'path', 'pathEdge']) {
+      assert.match(map.theme?.[key] ?? '', /^#[0-9a-f]{6}$/i, `${map.id}.theme.${key}`);
+    }
+    grounds.add(map.theme.ground);
+  }
+  assert.equal(grounds.size, MAPS.length);
+});
+
+test('every monster has a look: colour, size and shape', () => {
+  const shapes = ['blob', 'dart', 'heavy', 'horned', 'block', 'ghost'];
+  for (const m of Object.values(MONSTERS)) {
+    assert.match(m.look?.color ?? '', /^#[0-9a-f]{6}$/i, m.id);
+    assert.ok(m.look.size >= 8 && m.look.size <= 22, m.id);
+    assert.ok(shapes.includes(m.look.shape), m.id);
+  }
+});
+
 test('every record key equals its id', () => {
   for (const [name, table] of Object.entries({ TOWERS, SUPPORTS, MONSTERS, PASSIVES })) {
     for (const [key, value] of Object.entries(table)) {

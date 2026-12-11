@@ -18,6 +18,7 @@ import { clampDt } from './core/time.js';
 import { canAttach } from './core/tower.js';
 import { cellFromPoint } from './core/grid.js';
 import { CELL_SIZE, sizeCanvas, drawRun } from './render/canvas.js';
+import { createEffects, addEvents, updateEffects, drawEffects } from './render/effects.js';
 import { renderMapScreen, renderPassiveScreen, renderRunPanel, runSignature } from './ui/screens.js';
 
 const canvas = document.getElementById('game');
@@ -33,6 +34,9 @@ let lastSignature = '';
 let lastTime = 0;
 let rafId = 0;
 let earned = 0;
+let fx = createEffects();
+let hover = null;
+let clock = 0;
 
 function persist() {
   if (!writeSave(storage, save)) console.warn('저장 실패: 브라우저 저장소를 쓸 수 없습니다.');
@@ -73,6 +77,8 @@ function startRun(map) {
   selection = { tower: null, support: null };
   earned = 0;
   lastSignature = '';
+  fx = createEffects();
+  hover = null;
   sizeCanvas(canvas, map.grid);
   screenEl.style.display = 'none';
   canvas.style.display = 'block';
@@ -126,20 +132,37 @@ function loop(now) {
   if (!run) return;
   const dt = clampDt((now - lastTime) / 1000);
   lastTime = now;
+  clock += dt;
   tickRun(run, dt);
+  addEvents(fx, run.events);
+  run.events = []; // consumed: outside combat tickRun does not clear them
+  updateEffects(fx, dt);
   finishIfOver();
-  drawRun(ctx, run, { highlight: highlightCells() });
+  drawRun(ctx, run, { highlight: highlightCells(), hover, time: clock });
+  drawEffects(ctx, fx, canvas.width, canvas.height);
   refreshPanel();
   rafId = requestAnimationFrame(loop);
 }
 
-canvas.addEventListener('click', (event) => {
-  if (!run) return;
+function cellAt(event) {
   const rect = canvas.getBoundingClientRect();
   const px = (event.clientX - rect.left) * (canvas.width / rect.width);
   const py = (event.clientY - rect.top) * (canvas.height / rect.height);
-  const cell = cellFromPoint(px, py, run.map.grid, CELL_SIZE);
+  return cellFromPoint(px, py, run.map.grid, CELL_SIZE);
+}
+
+canvas.addEventListener('pointermove', (event) => {
+  hover = run ? cellAt(event) : null;
+});
+canvas.addEventListener('pointerleave', () => {
+  hover = null;
+});
+
+canvas.addEventListener('click', (event) => {
+  if (!run) return;
+  const cell = cellAt(event);
   if (!cell) return;
+  hover = cell; // touch screens have no hover: a tap also shows that tower's range
 
   if (run.state === 'setup') {
     placeTower(run, 'arrow', cell);
