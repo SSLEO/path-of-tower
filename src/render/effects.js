@@ -18,25 +18,57 @@ function sparks(count, speed) {
   });
 }
 
+/**
+ * Points of a jagged line from (x1,y1) to (x2,y2): the ends stay put, the points between are
+ * pushed sideways by up to `jitter` pixels. `rng` returns [0,1) (injectable for tests).
+ */
+export function jaggedPoints(x1, y1, x2, y2, rng = Math.random, segments = 6, jitter = 9) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const pts = [[x1, y1]];
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const off = (rng() * 2 - 1) * jitter;
+    pts.push([x1 + dx * t + nx * off, y1 + dy * t + ny * off]);
+  }
+  pts.push([x2, y2]);
+  return pts;
+}
+
 export function addEvents(fx, events) {
   for (const e of events) {
+    const tags = Array.isArray(e.tags) ? e.tags : []; // older events carry no tags
     if (e.type === 'shot') {
       const [x1, y1] = px(e.from);
       const [x2, y2] = px(e.to);
-      fx.items.push({ kind: 'bolt', x1, y1, x2, y2, element: e.element, age: 0, ttl: 0.16 });
+      const bolt = { kind: 'bolt', x1, y1, x2, y2, element: e.element, age: 0, ttl: 0.16 };
+      if (e.element === 'lightning') {
+        bolt.points = jaggedPoints(x1, y1, x2, y2);
+        bolt.ttl = 0.22;
+      }
+      fx.items.push(bolt);
     } else if (e.type === 'hit') {
       const [x, y] = px(e.pos);
       const immune = e.damage <= 0;
+      const crit = !immune && tags.includes('crit');
       fx.items.push({
         kind: 'number',
         x: x + (Math.random() - 0.5) * 16,
         y: y - 14,
-        text: immune ? '면역' : String(e.damage),
+        text: immune ? '면역' : crit ? `${e.damage}!` : String(e.damage),
         element: immune ? null : e.element,
+        crit,
         age: 0,
-        ttl: 0.7,
+        ttl: crit ? 0.9 : 0.7,
       });
       if (!immune) fx.items.push({ kind: 'spark', x, y, element: e.element, parts: sparks(4, 70), age: 0, ttl: 0.25 });
+      if (!immune && tags.includes('shock')) fx.items.push({ kind: 'shockflash', x, y, age: 0, ttl: 0.3 });
+    } else if (e.type === 'blast') {
+      const [x, y] = px(e.pos);
+      fx.items.push({ kind: 'ring', x, y, radius: (Number(e.radius) || 0) * CELL_SIZE, age: 0, ttl: 0.4 });
     } else if (e.type === 'kill') {
       const [x, y] = px(e.pos);
       fx.items.push({ kind: 'burst', x, y, parts: sparks(10, 110), age: 0, ttl: 0.5 });
@@ -72,7 +104,12 @@ export function drawEffects(ctx, fx, width, height) {
       ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.moveTo(item.x1, item.y1);
-      ctx.lineTo(hx, hy);
+      if (item.points) {
+        const shown = Math.max(1, Math.ceil(item.points.length * Math.min(1, t * 1.6 + 0.4)));
+        for (const [qx, qy] of item.points.slice(1, shown)) ctx.lineTo(qx, qy);
+      } else {
+        ctx.lineTo(hx, hy);
+      }
       ctx.stroke();
       ctx.fillStyle = ELEMENT_GLOW[item.element];
       ctx.beginPath();
@@ -81,9 +118,9 @@ export function drawEffects(ctx, fx, width, height) {
       ctx.shadowBlur = 0;
     } else if (item.kind === 'number') {
       ctx.globalAlpha = a;
-      ctx.font = `bold ${item.element ? 15 : 12}px sans-serif`;
+      ctx.font = `bold ${item.crit ? 24 : item.element ? 15 : 12}px sans-serif`;
       const y = item.y - item.age * 46;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = item.crit ? 4 : 3;
       ctx.strokeStyle = '#0b1220';
       ctx.strokeText(item.text, item.x, y);
       ctx.fillStyle = item.element ? ELEMENT_COLOR[item.element] : '#9ca3af';
@@ -103,6 +140,25 @@ export function drawEffects(ctx, fx, width, height) {
         ctx.arc(item.x, item.y, 8 + t * 26, 0, Math.PI * 2);
         ctx.stroke();
       }
+    } else if (item.kind === 'ring') {
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, Math.max(1, item.radius * Math.min(1, t * 1.5)), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (item.kind === 'shockflash') {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = ELEMENT_GLOW.lightning;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 10 + t * 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 18px sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0b1220';
+      ctx.strokeText('⚡', item.x, item.y - 18 - t * 10);
+      ctx.fillStyle = ELEMENT_COLOR.lightning;
+      ctx.fillText('⚡', item.x, item.y - 18 - t * 10);
     } else if (item.kind === 'flash') {
       ctx.globalAlpha = a * 0.35;
       ctx.fillStyle = '#ef4444';
