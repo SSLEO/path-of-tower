@@ -45,6 +45,16 @@ test('every monster has a look: colour, size and shape', () => {
   }
 });
 
+test('the first two waves of every map can be beaten with the starting physical tower', () => {
+  for (const map of MAPS) {
+    for (const wave of map.waves.slice(0, 2)) {
+      for (const spawn of wave.spawns) {
+        assert.ok(MONSTERS[spawn.monster].resist.physical > 0, `${map.id}: ${spawn.monster} is immune to physical`);
+      }
+    }
+  }
+});
+
 test('every record key equals its id', () => {
   for (const [name, table] of Object.entries({ TOWERS, SUPPORTS, MONSTERS, PASSIVES })) {
     for (const [key, value] of Object.entries(table)) {
