@@ -154,7 +154,8 @@ function cellAt(event) {
 canvas.addEventListener('pointermove', (event) => {
   hover = run ? cellAt(event) : null;
 });
-canvas.addEventListener('pointerleave', () => {
+canvas.addEventListener('pointerleave', (event) => {
+  if (event.pointerType === 'touch') return; // a tap lifts the finger: keep the range preview shown
   hover = null;
 });
 

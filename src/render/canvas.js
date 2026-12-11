@@ -243,10 +243,102 @@ function drawMonsterBody(ctx, look, x, y) {
 }
 
 function resistTags(def) {
-  return ELEMENTS.filter((e) => def.resist[e] === 0 || def.resist[e] > 1).map((e) => ({
+  return ELEMENTS.filter((e) => (def.resist ?? {})[e] === 0 || (def.resist ?? {})[e] > 1).map((e) => ({
     element: e,
-    text: `${def.resist[e] === 0 ? '✕' : '▲'}${ELEMENT_NAMES[e]}`,
+    text: `${(def.resist ?? {})[e] === 0 ? '✕' : '▲'}${ELEMENT_NAMES[e]}`,
   }));
+}
+
+// Status marks drawn behind the body: burn flame dots, bleed drops, poison bubbles.
+function drawStatusesBehind(ctx, st, cx, cy, s, time) {
+  if (st.burnLeft > 0) {
+    ctx.fillStyle = '#f97316';
+    for (let i = 0; i < 3; i++) {
+      const fx = cx - s * 0.7 + i * s * 0.7;
+      const fy = cy + s * 0.2 - Math.abs(Math.sin(time * 8 + i * 2)) * 8;
+      ctx.beginPath();
+      ctx.moveTo(fx - 3, fy + 3);
+      ctx.quadraticCurveTo(fx - 3, fy - 3, fx, fy - 8);
+      ctx.quadraticCurveTo(fx + 3, fy - 3, fx + 3, fy + 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (st.bleedLeft > 0) {
+    ctx.fillStyle = '#dc2626';
+    for (let i = 0; i < 3; i++) {
+      const dx = cx - s * 0.6 + i * s * 0.6;
+      const dy = cy + s * 0.3 + ((time * 22 + i * 7) % 14);
+      ctx.beginPath();
+      ctx.arc(dx, dy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dx - 2.2, dy - 1);
+      ctx.lineTo(dx, dy - 6);
+      ctx.lineTo(dx + 2.2, dy - 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+// Status marks drawn over the body: shock zigzag ring and the mark symbol above the head.
+function drawStatusesFront(ctx, st, cx, cy, s, time) {
+  if (st.shockLeft > 0) {
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2 + time * 3;
+      const r = s + 7 + (i % 2 === 0 ? 3 : -3);
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  if (st.markLeft > 0) {
+    const mx = cx;
+    const my = cy - s - 26;
+    ctx.strokeStyle = '#f43f5e';
+    ctx.fillStyle = '#fb7185';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mx, my, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - 8, my);
+    ctx.lineTo(mx + 8, my);
+    ctx.moveTo(mx, my - 8);
+    ctx.lineTo(mx, my + 8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx, my, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Small shield with the armor number, left of the hp bar.
+function drawArmorBadge(ctx, x, y, armor) {
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 7);
+  ctx.lineTo(x + 6, y - 7);
+  ctx.lineTo(x + 6, y + 1);
+  ctx.quadraticCurveTo(x + 6, y + 6, x, y + 9);
+  ctx.quadraticCurveTo(x - 6, y + 6, x - 6, y + 1);
+  ctx.closePath();
+  ctx.fillStyle = '#64748b';
+  ctx.fill();
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(armor), x, y + 3);
 }
 
 function drawMonster(ctx, m, time) {
@@ -260,7 +352,8 @@ function drawMonster(ctx, m, time) {
   ctx.ellipse(cx, baseY + s * 0.9, s * 0.9, s * 0.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const st = m.status;
+  const st = m.status ?? {};
+  drawStatusesBehind(ctx, st, cx, cy, s, time);
   if (st.slowLeft > 0) {
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 3;
@@ -277,7 +370,7 @@ function drawMonster(ctx, m, time) {
     }
   }
   drawMonsterBody(ctx, def.look, cx, cy);
-  if (Object.values(st.weakened).some((v) => v > 0)) {
+  if (Object.values(st.weakened ?? {}).some((v) => v > 0)) {
     ctx.strokeStyle = '#c084fc';
     ctx.lineWidth = 2;
     ctx.setLineDash([3, 3]);
@@ -286,6 +379,7 @@ function drawMonster(ctx, m, time) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  drawStatusesFront(ctx, st, cx, cy, s, time);
 
   const barW = Math.max(26, s * 2);
   const ratio = Math.max(0, m.hpNow / (m.hpMax ?? def.hp));
@@ -293,6 +387,8 @@ function drawMonster(ctx, m, time) {
   ctx.fillRect(cx - barW / 2, cy - s - 14, barW, 5);
   ctx.fillStyle = ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#eab308' : '#ef4444';
   ctx.fillRect(cx - barW / 2, cy - s - 14, barW * ratio, 5);
+  const armor = def.armor > 0 ? def.armor : 0;
+  if (armor > 0) drawArmorBadge(ctx, cx - barW / 2 - 9, cy - s - 11, armor);
 
   ctx.font = 'bold 10px sans-serif';
   ctx.textAlign = 'center';
