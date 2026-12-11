@@ -145,10 +145,12 @@ function positionAt(path, progress) {
 
 function spawnMonster(run, id) {
   const def = MONSTERS[id];
+  const hp = Math.round(def.hp * (run.map.hpScale ?? 1));
   run.monsters.push({
     uid: run.nextUid++,
     id,
-    hpNow: def.hp,
+    hpNow: hp,
+    hpMax: hp,
     speed: def.speed,
     resist: def.resist,
     progress: 0,

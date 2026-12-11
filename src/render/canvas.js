@@ -90,7 +90,7 @@ export function drawRun(ctx, run, view = {}) {
     ctx.fillStyle = '#111827';
     ctx.fillRect(cx - 14, cy - 20, 28, 4);
     ctx.fillStyle = '#22c55e';
-    ctx.fillRect(cx - 14, cy - 20, 28 * Math.max(0, m.hpNow / def.hp), 4);
+    ctx.fillRect(cx - 14, cy - 20, 28 * Math.max(0, m.hpNow / (m.hpMax ?? def.hp)), 4);
     const tag = monsterTag(def);
     if (tag) {
       ctx.fillStyle = '#fde68a';
