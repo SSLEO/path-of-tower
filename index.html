@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Path of Tower (가칭)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111827; color: #e5e7eb; font-family: "Malgun Gothic", system-ui, sans-serif; }
+    #app { display: flex; flex-direction: column; align-items: center; padding: 12px; gap: 12px; }
+    canvas { background: #1f2937; border-radius: 8px; max-width: 100%; touch-action: manipulation; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h1>Path of Tower (가칭)</h1>
+    <canvas id="game" width="640" height="480"></canvas>
+    <div id="ui"></div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
