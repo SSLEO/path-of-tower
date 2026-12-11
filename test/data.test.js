@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ELEMENTS } from '../src/data/elements.js';
+import { TOWERS } from '../src/data/towers.js';
+import { SUPPORTS } from '../src/data/supports.js';
+import { MONSTERS } from '../src/data/monsters.js';
+import { MAPS } from '../src/data/maps.js';
+import { PASSIVES } from '../src/data/passives.js';
+
+const cellKey = ([x, y]) => `${x},${y}`;
+
+test('content counts match the spec', () => {
+  assert.deepEqual(ELEMENTS, ['fire', 'water', 'physical']);
+  assert.equal(Object.keys(TOWERS).length, 3);
+  assert.equal(Object.keys(SUPPORTS).length, 9);
+  assert.equal(MAPS.length, 3);
+  for (const map of MAPS) {
+    assert.ok(map.waves.length >= 8 && map.waves.length <= 10, `${map.id} waves=${map.waves.length}`);
+  }
+  const passiveCount = Object.keys(PASSIVES).length;
+  assert.ok(passiveCount >= 20 && passiveCount <= 30, `passives=${passiveCount}`);
+});
+
+test('every record key equals its id', () => {
+  for (const [name, table] of Object.entries({ TOWERS, SUPPORTS, MONSTERS, PASSIVES })) {
+    for (const [key, value] of Object.entries(table)) {
+      assert.equal(value.id, key, `${name}.${key}`);
+    }
+  }
+});
+
+test('towers use valid elements and positive stats', () => {
+  for (const tower of Object.values(TOWERS)) {
+    assert.ok(ELEMENTS.includes(tower.element), tower.id);
+    assert.ok(tower.damage > 0 && tower.range > 0 && tower.cooldown > 0, tower.id);
+  }
+});
+
+test('support effects use known types and weaken names an element', () => {
+  const types = ['split', 'chain', 'slow', 'poison', 'pierce', 'range', 'weaken'];
+  for (const support of Object.values(SUPPORTS)) {
+    assert.ok(types.includes(support.effect.type), support.id);
+    if (support.effect.type === 'weaken') {
+      assert.ok(ELEMENTS.includes(support.effect.element), support.id);
+    }
+  }
+  const weakenElements = Object.values(SUPPORTS)
+    .filter((s) => s.effect.type === 'weaken')
+    .map((s) => s.effect.element)
+    .sort();
+  assert.deepEqual(weakenElements, [...ELEMENTS].sort());
+});
+
+test('every monster defines a resist multiplier for every element', () => {
+  for (const monster of Object.values(MONSTERS)) {
+    for (const element of ELEMENTS) {
+      assert.equal(typeof monster.resist[element], 'number', `${monster.id}.${element}`);
+      assert.ok(monster.resist[element] >= 0, `${monster.id}.${element}`);
+    }
+    assert.ok(monster.hp > 0 && monster.speed > 0, monster.id);
+  }
+});
+
+test('waves only reference existing monsters', () => {
+  for (const map of MAPS) {
+    for (const wave of map.waves) {
+      assert.ok(wave.spawns.length > 0, map.id);
+      for (const spawn of wave.spawns) {
+        assert.ok(MONSTERS[spawn.monster], `${map.id}: ${spawn.monster}`);
+        assert.ok(spawn.count > 0 && spawn.interval > 0, map.id);
+      }
+    }
+  }
+});
+
+test('each map forces a strategy with an immune or weak monster', () => {
+  for (const map of MAPS) {
+    const used = new Set(map.waves.flatMap((w) => w.spawns.map((s) => s.monster)));
+    const forcing = [...used].some((id) =>
+      ELEMENTS.some((e) => MONSTERS[id].resist[e] === 0 || MONSTERS[id].resist[e] > 1),
+    );
+    assert.ok(forcing, `${map.id} has no immune/weak monster`);
+  }
+});
+
+test('maps have a valid in-bounds path and at least 16 placeable cells', () => {
+  for (const map of MAPS) {
+    const { w, h, blocked } = map.grid;
+    const blockedKeys = new Set(blocked.map(cellKey));
+    assert.ok(map.path.length >= 2, map.id);
+    for (const [x, y] of map.path) {
+      assert.ok(x >= 0 && x < w && y >= 0 && y < h, `${map.id} path out of bounds`);
+      assert.ok(!blockedKeys.has(cellKey([x, y])), `${map.id} path on blocked cell`);
+    }
+    for (let i = 1; i < map.path.length; i++) {
+      const [ax, ay] = map.path[i - 1];
+      const [bx, by] = map.path[i];
+      assert.equal(Math.abs(ax - bx) + Math.abs(ay - by), 1, `${map.id} path step ${i} not adjacent`);
+    }
+    const pathKeys = new Set(map.path.map(cellKey));
+    const placeable = w * h - blockedKeys.size - pathKeys.size;
+    assert.ok(placeable >= 16, `${map.id} placeable=${placeable}`);
+    assert.ok(map.lives > 0 && map.pointMultiplier > 0, map.id);
+  }
+});
+
+test('passives reference existing prerequisites without cycles', () => {
+  for (const passive of Object.values(PASSIVES)) {
+    for (const req of passive.requires) {
+      assert.ok(PASSIVES[req], `${passive.id} requires missing ${req}`);
+    }
+    assert.ok(passive.cost > 0 && passive.maxRank >= 1, passive.id);
+  }
+  const visiting = new Set();
+  const done = new Set();
+  const visit = (id) => {
+    if (done.has(id)) return;
+    assert.ok(!visiting.has(id), `cycle at ${id}`);
+    visiting.add(id);
+    PASSIVES[id].requires.forEach(visit);
+    visiting.delete(id);
+    done.add(id);
+  };
+  Object.keys(PASSIVES).forEach(visit);
+});
+
+test('passive effects cover the spec and can reach 4 choices', () => {
+  const effects = Object.values(PASSIVES).map((p) => p.effect);
+  const total = (type) =>
+    Object.values(PASSIVES)
+      .filter((p) => p.effect.type === type)
+      .reduce((sum, p) => sum + p.effect.value * p.maxRank, 0);
+  for (const type of ['startTowers', 'choiceCount', 'rerolls', 'damagePct', 'elementDamagePct']) {
+    assert.ok(effects.some((e) => e.type === type), `missing effect ${type}`);
+  }
+  assert.ok(total('choiceCount') >= 2, 'choiceCount must be able to rise from 2 to 4');
+  assert.ok(total('startTowers') >= 1);
+  for (const e of effects.filter((x) => x.type === 'elementDamagePct')) {
+    assert.ok(ELEMENTS.includes(e.element));
+  }
+});
