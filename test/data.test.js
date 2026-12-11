@@ -21,6 +21,10 @@ test('content counts match the spec', () => {
   assert.ok(passiveCount >= 20 && passiveCount <= 30, `passives=${passiveCount}`);
 });
 
+test('every map gives exactly 5 lives', () => {
+  for (const map of MAPS) assert.equal(map.lives, 5, map.id);
+});
+
 test('every record key equals its id', () => {
   for (const [name, table] of Object.entries({ TOWERS, SUPPORTS, MONSTERS, PASSIVES })) {
     for (const [key, value] of Object.entries(table)) {
