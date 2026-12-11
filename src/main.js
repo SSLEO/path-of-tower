@@ -10,7 +10,9 @@ import {
   runPoints,
   freeCells,
 } from './core/run.js';
-import { buildModifiers, canAllocate, allocate } from './core/passives.js';
+import { buildModifiers, canAllocate, allocate, passiveState } from './core/passives.js';
+import { layoutTree } from './core/treelayout.js';
+import { PASSIVES } from './data/passives.js';
 import { loadSave, writeSave, awardRun, unlockedMaps, safeStorage } from './core/save.js';
 import { clampDt } from './core/time.js';
 import { canAttach } from './core/tower.js';
@@ -46,6 +48,8 @@ function showMenu(view) {
     renderPassiveScreen(screenEl, {
       save,
       canAllocate,
+      passiveState,
+      layout: layoutTree(PASSIVES),
       onAllocate: (id) => {
         save = allocate(save, id);
         persist();

@@ -19,6 +19,15 @@ function sanitize(parsed) {
       }
     }
   }
+  // A node is only valid when every ancestor up to the root is owned too.
+  for (const id of Object.keys(allocated)) {
+    for (let node = PASSIVES[id].parent; node !== null; node = PASSIVES[node].parent) {
+      if (!allocated[node]) {
+        delete allocated[id];
+        break;
+      }
+    }
+  }
   const known = new Set(MAPS.map((m) => m.id));
   const clearedMaps = Array.isArray(parsed.clearedMaps)
     ? [...new Set(parsed.clearedMaps.filter((id) => known.has(id)))]

@@ -42,23 +42,65 @@ export function renderMapScreen(root, { save, maps, unlocked, onPlay, onPassives
   );
 }
 
-export function renderPassiveScreen(root, { save, canAllocate, onAllocate, onBack }) {
+const NODE_W = 104;
+const NODE_H = 58;
+const COL_GAP = 122;
+const ROW_GAP = 68;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** The passive tree: nodes joined by lines, a node opens once the node before it is owned. */
+export function renderPassiveScreen(root, { save, canAllocate, passiveState, layout, onAllocate, onBack }) {
+  const spots = Object.fromEntries(
+    Object.keys(PASSIVES).map((id) => [id, { x: layout[id].col * COL_GAP, y: layout[id].row * ROW_GAP }]),
+  );
+  const width = Math.max(...Object.values(spots).map((s) => s.x)) + NODE_W;
+  const height = Math.max(...Object.values(spots).map((s) => s.y)) + NODE_H;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  svg.setAttribute('class', 'tree-lines');
+  const board = el('div', { className: 'tree', style: `width:${width}px;height:${height}px` });
+  board.append(svg);
+
+  for (const p of Object.values(PASSIVES)) {
+    const state = passiveState(save, p.id);
+    if (p.parent !== null) {
+      const from = spots[p.parent];
+      const to = spots[p.id];
+      const line = document.createElementNS(SVG_NS, 'path');
+      const midX = from.x + NODE_W + (COL_GAP - NODE_W) / 2;
+      line.setAttribute(
+        'd',
+        `M${from.x + NODE_W},${from.y + NODE_H / 2} H${midX} V${to.y + NODE_H / 2} H${to.x}`,
+      );
+      line.setAttribute('class', state === 'owned' ? 'line owned' : 'line');
+      svg.append(line);
+    }
+    const poor = state === 'available' && !canAllocate(save, p.id);
+    const node = el(
+      'button',
+      {
+        className: `node ${state}${poor ? ' poor' : ''}`,
+        style: `left:${spots[p.id].x}px;top:${spots[p.id].y}px;width:${NODE_W}px;height:${NODE_H}px`,
+        disabled: !canAllocate(save, p.id),
+        onclick: () => onAllocate(p.id),
+        title: `${p.name}: ${p.desc} (비용 ${p.cost})`,
+      },
+      [
+        el('b', {}, p.name),
+        el('span', {}, p.desc),
+        el('i', {}, state === 'owned' ? '보유' : `비용 ${p.cost}`),
+      ],
+    );
+    board.append(node);
+  }
+
   root.replaceChildren(
     el('h2', {}, '패시브 트리'),
-    el('p', {}, `보유 포인트: ${save.points}`),
+    el('p', {}, `보유 포인트: ${save.points} — 앞 노드를 사면 다음 노드가 열립니다.`),
     button('맵 선택으로', onBack),
-    el(
-      'div',
-      { className: 'list' },
-      Object.values(PASSIVES).map((p) => {
-        const rank = save.allocated[p.id] ?? 0;
-        const needs = p.requires.length ? ` / 선행: ${p.requires.map((r) => PASSIVES[r].name).join(', ')}` : '';
-        return button(`${p.name} ${rank}/${p.maxRank} (비용 ${p.cost})${needs}`, () => onAllocate(p.id), {
-          disabled: !canAllocate(save, p.id),
-          selected: rank > 0,
-        });
-      }),
-    ),
+    el('div', { className: 'tree-wrap' }, board),
   );
 }
 

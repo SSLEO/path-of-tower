@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModifiers, canAllocate, allocate } from '../src/core/passives.js';
+import { buildModifiers, canAllocate, allocate, passiveState } from '../src/core/passives.js';
 import { defaultSave, awardRun, unlockedMaps } from '../src/core/save.js';
 
 const withSave = (over) => ({ ...defaultSave(), ...over });
@@ -16,34 +16,43 @@ test('default modifiers match the spec baseline', () => {
   });
 });
 
-test('allocated passives add up per rank', () => {
+test('allocated passives add up', () => {
   const save = withSave({
-    allocated: { choice1: 1, choice2: 1, reroll1: 2, reroll2: 1, dmg1: 2, fire1: 2, start1: 1 },
+    allocated: { dmg1: 1, dmg2: 1, fire1: 1, fire2: 1, reroll1: 1, choice1: 1, start1: 1 },
   });
   assert.deepEqual(buildModifiers(save), {
     startTowers: 2,
-    choiceCount: 4,
-    rerolls: 3,
-    damagePct: 10,
-    elementDamagePct: { fire: 20 },
+    choiceCount: 3,
+    rerolls: 1,
+    damagePct: 15,
+    elementDamagePct: { fire: 40 },
   });
 });
 
-test('canAllocate checks points, prerequisites, max rank and unknown ids', () => {
+test('canAllocate checks points, the parent node, ownership and unknown ids', () => {
   assert.equal(canAllocate(withSave({ points: 0 }), 'dmg1'), false, 'no points');
-  assert.equal(canAllocate(withSave({ points: 1 }), 'dmg1'), true);
-  assert.equal(canAllocate(withSave({ points: 99 }), 'dmg2'), false, 'prerequisite missing');
+  assert.equal(canAllocate(withSave({ points: 1 }), 'dmg1'), true, 'the root needs no parent');
+  assert.equal(canAllocate(withSave({ points: 99 }), 'dmg2'), false, 'parent not owned');
+  assert.equal(canAllocate(withSave({ points: 99 }), 'fire2'), false, 'grandparent only is not enough');
   assert.equal(canAllocate(withSave({ points: 99, allocated: { dmg1: 1 } }), 'dmg2'), true);
-  assert.equal(canAllocate(withSave({ points: 99, allocated: { dmg1: 5 } }), 'dmg1'), false, 'max rank');
+  assert.equal(canAllocate(withSave({ points: 99, allocated: { dmg1: 1 } }), 'dmg1'), false, 'already owned');
   assert.equal(canAllocate(withSave({ points: 99 }), 'no-such-passive'), false);
 });
 
-test('allocate returns a new save with points spent and rank raised, leaving the input untouched', () => {
+test('passiveState tells owned, available and locked nodes apart', () => {
+  const save = withSave({ points: 0, allocated: { dmg1: 1 } });
+  assert.equal(passiveState(save, 'dmg1'), 'owned');
+  assert.equal(passiveState(save, 'dmg2'), 'available', 'parent owned, even if it cannot be paid yet');
+  assert.equal(passiveState(save, 'dmg3'), 'locked');
+  assert.equal(passiveState(save, 'nope'), 'locked');
+});
+
+test('allocate returns a new save with points spent, leaving the input untouched', () => {
   const before = withSave({ points: 5, allocated: { dmg1: 1 } });
   const snapshot = JSON.stringify(before);
-  const after = allocate(before, 'dmg1');
-  assert.equal(after.points, 4);
-  assert.equal(after.allocated.dmg1, 2);
+  const after = allocate(before, 'dmg2');
+  assert.equal(after.points, 2);
+  assert.equal(after.allocated.dmg2, 1);
   assert.equal(JSON.stringify(before), snapshot);
 });
 

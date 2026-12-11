@@ -30,7 +30,7 @@ test('a different save version gives the default save', () => {
 });
 
 test('a save round-trips through write and load', () => {
-  const save = { version: 1, points: 7, allocated: { dmg1: 2, fire1: 1 }, clearedMaps: ['meadow'] };
+  const save = { version: 1, points: 7, allocated: { dmg1: 1, fire1: 1 }, clearedMaps: ['meadow'] };
   const storage = memory();
   assert.equal(writeSave(storage, save), true);
   assert.deepEqual(loadSave(storage), save);
@@ -46,9 +46,19 @@ test('unknown passives and maps are dropped and ranks are clamped to maxRank', (
   assert.deepEqual(loadSave(memory({ [KEY]: raw })), {
     version: 1,
     points: 3,
-    allocated: { dmg1: 5 },
+    allocated: { dmg1: 1 },
     clearedMaps: ['meadow'],
   });
+});
+
+test('passives whose parent is not owned are dropped, as in a hand-edited or pre-tree save', () => {
+  const raw = JSON.stringify({
+    version: 1,
+    points: 0,
+    allocated: { dmg1: 1, fire2: 1, fire1: 1, start1: 1, dmg3: 1 },
+    clearedMaps: [],
+  });
+  assert.deepEqual(loadSave(memory({ [KEY]: raw })).allocated, { dmg1: 1, fire1: 1, fire2: 1 });
 });
 
 test('invalid points become 0', () => {

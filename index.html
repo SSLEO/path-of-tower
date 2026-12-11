@@ -16,6 +16,22 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.sel { border-color: #22c55e; background: #14532d; }
     #panel p { margin: 6px 0; }
+    .hint { color: #9ca3af; font-size: 13px; }
+    .tree-wrap { overflow: auto; max-width: 100%; margin-top: 8px; padding: 6px; background: #0f172a; border-radius: 8px; }
+    .tree { position: relative; }
+    .tree-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+    .tree-lines .line { fill: none; stroke: #374151; stroke-width: 2; }
+    .tree-lines .line.owned { stroke: #22c55e; }
+    .node { position: absolute; box-sizing: border-box; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; line-height: 1.15; font-size: 11px; }
+    .node b { font-size: 12px; }
+    .node span { color: #cbd5e1; }
+    .node i { font-style: normal; color: #fbbf24; text-align: right; }
+    .node.owned { background: #14532d; border-color: #22c55e; opacity: 1; }
+    .node.owned i { color: #86efac; }
+    .node.available { border-color: #fbbf24; background: #3b3a1f; }
+    .node.available.poor { opacity: 0.85; }
+    .node.available.poor i { color: #f87171; }
+    .node.locked { opacity: 0.4; }
   </style>
 </head>
 <body>

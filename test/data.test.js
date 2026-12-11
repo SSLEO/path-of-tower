@@ -121,24 +121,27 @@ test('maps have a valid in-bounds path and at least 16 placeable cells', () => {
   }
 });
 
-test('passives reference existing prerequisites without cycles', () => {
-  for (const passive of Object.values(PASSIVES)) {
-    for (const req of passive.requires) {
-      assert.ok(PASSIVES[req], `${passive.id} requires missing ${req}`);
+test('passives form one tree: a single root, one existing parent per node, no cycles', () => {
+  const all = Object.values(PASSIVES);
+  const roots = all.filter((p) => p.parent === null);
+  assert.equal(roots.length, 1, 'exactly one root');
+  for (const passive of all) {
+    assert.ok(passive.cost > 0 && passive.maxRank === 1, passive.id);
+    assert.ok(typeof passive.desc === 'string' && passive.desc.length > 0, `${passive.id} needs a description`);
+    if (passive.parent !== null) assert.ok(PASSIVES[passive.parent], `${passive.id} has missing parent ${passive.parent}`);
+    const seen = new Set();
+    for (let node = passive; node; node = node.parent === null ? null : PASSIVES[node.parent]) {
+      assert.ok(!seen.has(node.id), `cycle at ${node.id}`);
+      seen.add(node.id);
     }
-    assert.ok(passive.cost > 0 && passive.maxRank >= 1, passive.id);
+    assert.ok(seen.has(roots[0].id), `${passive.id} does not reach the root`);
   }
-  const visiting = new Set();
-  const done = new Set();
-  const visit = (id) => {
-    if (done.has(id)) return;
-    assert.ok(!visiting.has(id), `cycle at ${id}`);
-    visiting.add(id);
-    PASSIVES[id].requires.forEach(visit);
-    visiting.delete(id);
-    done.add(id);
-  };
-  Object.keys(PASSIVES).forEach(visit);
+});
+
+test('a node never costs less than its parent, so going deeper always costs more', () => {
+  for (const p of Object.values(PASSIVES)) {
+    if (p.parent !== null) assert.ok(p.cost >= PASSIVES[p.parent].cost, p.id);
+  }
 });
 
 test('passive effects cover the spec and can reach 4 choices', () => {
@@ -146,7 +149,7 @@ test('passive effects cover the spec and can reach 4 choices', () => {
   const total = (type) =>
     Object.values(PASSIVES)
       .filter((p) => p.effect.type === type)
-      .reduce((sum, p) => sum + p.effect.value * p.maxRank, 0);
+      .reduce((sum, p) => sum + p.effect.value, 0);
   for (const type of ['startTowers', 'choiceCount', 'rerolls', 'damagePct', 'elementDamagePct']) {
     assert.ok(effects.some((e) => e.type === type), `missing effect ${type}`);
   }
