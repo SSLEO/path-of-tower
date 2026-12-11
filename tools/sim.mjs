@@ -11,6 +11,12 @@ const args = Object.fromEntries(
   process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, Number(v)]),
 );
 const RUNS = args.runs ?? 100;
+const SMART = Boolean(args.smart); // --smart=1: a bot that picks good rewards instead of random ones
+const SUPPORT_SCORE = {
+  'element-fire': 90, 'element-lightning': 88, 'element-cold': 60, multishot: 70, speed: 65, damage: 60,
+  heavy: 55, split: 55, crit: 50, bleed: 50, poison: 45, blast: 45, chain: 45, 'armor-pierce': 40, mark: 40,
+  execute: 35, range: 30, 'weaken-fire': 20, 'weaken-cold': 20, 'weaken-lightning': 20, 'weaken-physical': 20,
+};
 const DT = 0.1;
 const MAX_SECONDS = 3000;
 
@@ -42,7 +48,25 @@ function playOne(map, seed) {
       seconds += DT;
     } else {
       const r = run.reward;
-      // One pick per reward: an extra tower 40% of the time (when offered), otherwise a random support.
+      if (SMART) {
+        // Aims for good picks: the best-scored offer, supports go to the tower that has the fewest.
+        const offers = [
+          ...r.towerChoices.map((id) => ({ tower: id, score: run.towers.length < 4 ? 62 : 10 })),
+          ...r.supportChoices.map((id) => ({ support: id, score: SUPPORT_SCORE[id] ?? 30 })),
+        ].sort((a, b) => b.score - a.score);
+        for (const offer of offers) {
+          if (offer.tower) {
+            if (placeTower(run, offer.tower, pickCell(run, rng))) break;
+          } else {
+            const order = run.towers.map((t, i) => i).sort((a, b) => run.towers[a].supports.length - run.towers[b].supports.length);
+            const target = order.find((i) => canAttach(run.towers[i], offer.support));
+            if (target !== undefined && pickSupport(run, offer.support, target)) break;
+          }
+        }
+        if (!startNextPhase(run)) break;
+        continue;
+      }
+      // Random bot: an extra tower 40% of the time (when offered), otherwise a random support.
       const wantTower = r.towerChoices.length > 0 && (r.supportChoices.length === 0 || rng() < 0.4);
       if (wantTower) {
         placeTower(run, r.towerChoices[0], pickCell(run, rng));

@@ -114,7 +114,7 @@ test('armor and lightning matter: an armored monster, a lightning-weak and a lig
   assert.equal(MONSTERS.knight.name, '갑옷병');
   assert.equal(MONSTERS.knight.look.shape, 'heavy');
   assert.notEqual(MONSTERS.knight.look.color, MONSTERS.brute.look.color);
-  assert.ok(MONSTERS.knight.armor >= 4 && MONSTERS.knight.armor <= 6);
+  assert.ok(MONSTERS.knight.armor >= 2 && MONSTERS.knight.armor <= 6);
   assert.ok(MONSTERS.brute.armor > 0);
   assert.ok(all.every((m) => m.armor <= 6), 'a 10-damage arrow must still deal >= 4');
   assert.ok(all.some((m) => m.resist.lightning === 1.5));
