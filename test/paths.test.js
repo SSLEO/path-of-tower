@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const SKIP = new Set(['node_modules', '.git', '.superpowers']);
+const SKIP = new Set(['node_modules', '.git', '.superpowers', 'local-docs']);
 const TEXT = new Set(['.js', '.mjs', '.html', '.json', '.md', '.css']);
 
 function* walk(dir) {
