@@ -2,10 +2,12 @@ import { TOWERS } from '../data/towers.js';
 import { SUPPORTS } from '../data/supports.js';
 import { MONSTERS } from '../data/monsters.js';
 import { createTower, attachSupport, canAttach, towerElement, towerCooldown, resolveAttack } from './tower.js';
-import { rollChoices } from './draft.js';
+import { weightedChoices } from './draft.js';
 import { createRng } from './rng.js';
 
 const BASIC_TOWER = 'arrow';
+const TOWER_CANDIDATE = 'tower'; // the reward pool id of the extra-tower option
+const TOWER_WEIGHT = 2;
 // seconds each status lasts after (re)application
 const DURATION = { slow: 2, poison: 3, burn: 3, bleed: 3, shock: 3, mark: 3 };
 // statuses with a value field next to their timer; shock has only a timer
@@ -89,18 +91,35 @@ export function pickSupport(run, supportId, towerIndex) {
   return true;
 }
 
-/** The tower option is always offered while a cell is free; supports are drawn at random. */
-function buildReward(run) {
-  const towerChoices = freeCells(run).length > 0 ? [BASIC_TOWER] : [];
-  const supportPool = Object.keys(SUPPORTS).filter((id) => run.towers.some((t) => canAttach(t, id)));
-  const supportChoices = rollChoices(supportPool, run.mods.choiceCount, run.rng);
-  return { towerChoices, supportChoices, picked: towerChoices.length === 0 && supportChoices.length === 0 };
+/**
+ * ONE weighted pool: the extra tower (weight 2, only while a cell is free) plus every support
+ * that some tower can still accept (weight 1 each).
+ * @returns {{id:string, weight:number}[]}
+ */
+export function rewardCandidates(run) {
+  const pool = freeCells(run).length > 0 ? [{ id: TOWER_CANDIDATE, weight: TOWER_WEIGHT }] : [];
+  for (const id of Object.keys(SUPPORTS)) {
+    if (run.towers.some((t) => canAttach(t, id))) pool.push({ id, weight: 1 });
+  }
+  return pool;
 }
 
+/** Draw choiceCount distinct candidates by weight with the run rng; nothing offerable skips the reward. */
+function buildReward(run) {
+  const drawn = weightedChoices(rewardCandidates(run), run.mods.choiceCount, run.rng);
+  const towerChoices = drawn.includes(TOWER_CANDIDATE) ? [BASIC_TOWER] : [];
+  const supportChoices = drawn.filter((id) => id !== TOWER_CANDIDATE);
+  return { towerChoices, supportChoices, picked: drawn.length === 0 };
+}
+
+/** Redraws the whole offer for one reroll; refused when the pool is too small for the offer to change. */
 export function rerollReward(run) {
-  if (run.state !== 'reward' || !run.reward || run.rerollsLeft <= 0) return false;
-  if (run.reward.picked || run.reward.supportChoices.length === 0) return false;
-  run.reward.supportChoices = buildReward(run).supportChoices;
+  if (run.state !== 'reward' || !run.reward || run.rerollsLeft <= 0 || run.reward.picked) return false;
+  const shown = run.reward.towerChoices.length + run.reward.supportChoices.length;
+  if (rewardCandidates(run).length <= shown) return false;
+  const { towerChoices, supportChoices } = buildReward(run);
+  run.reward.towerChoices = towerChoices;
+  run.reward.supportChoices = supportChoices;
   run.rerollsLeft -= 1;
   return true;
 }
