@@ -11,7 +11,7 @@ import {
   freeCells,
 } from './core/run.js';
 import { buildModifiers, canAllocate, allocate } from './core/passives.js';
-import { loadSave, writeSave, awardRun, unlockedMaps } from './core/save.js';
+import { loadSave, writeSave, awardRun, unlockedMaps, safeStorage } from './core/save.js';
 import { clampDt } from './core/time.js';
 import { cellFromPoint } from './core/grid.js';
 import { CELL_SIZE, sizeCanvas, drawRun } from './render/canvas.js';
@@ -22,7 +22,8 @@ const ctx = canvas.getContext('2d');
 const screenEl = document.getElementById('screen');
 const panelEl = document.getElementById('panel');
 
-let save = loadSave(localStorage);
+const storage = safeStorage(window);
+let save = loadSave(storage);
 let run = null;
 let selection = { tower: null, support: null };
 let lastSignature = '';
@@ -31,7 +32,7 @@ let rafId = 0;
 let earned = 0;
 
 function persist() {
-  if (!writeSave(localStorage, save)) console.warn('저장 실패: 브라우저 저장소를 쓸 수 없습니다.');
+  if (!writeSave(storage, save)) console.warn('저장 실패: 브라우저 저장소를 쓸 수 없습니다.');
 }
 
 function showMenu(view) {

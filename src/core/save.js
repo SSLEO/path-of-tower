@@ -26,6 +26,20 @@ function sanitize(parsed) {
   return { version: VERSION, points, allocated, clearedMaps };
 }
 
+/** Some browsers throw just from reading window.localStorage; progress then lasts until the tab closes. */
+export function safeStorage(win) {
+  try {
+    if (win.localStorage) return win.localStorage;
+  } catch {
+    // fall through to the in-memory store
+  }
+  const memory = new Map();
+  return {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => void memory.set(key, String(value)),
+  };
+}
+
 export function loadSave(storage) {
   try {
     const raw = storage.getItem(KEY);
