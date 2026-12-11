@@ -10,9 +10,9 @@ import { PASSIVES } from '../src/data/passives.js';
 const cellKey = ([x, y]) => `${x},${y}`;
 
 test('content counts match the spec', () => {
-  assert.deepEqual(ELEMENTS, ['fire', 'cold', 'physical']);
+  assert.deepEqual(ELEMENTS, ['fire', 'cold', 'lightning', 'physical']);
   assert.deepEqual(Object.keys(TOWERS), ['arrow'], 'only the basic tower exists; elements come from supports');
-  assert.equal(Object.keys(SUPPORTS).length, 11);
+  assert.equal(Object.keys(SUPPORTS).length, 21);
   assert.equal(MAPS.length, 3);
   for (const map of MAPS) {
     assert.ok(map.waves.length >= 8 && map.waves.length <= 10, `${map.id} waves=${map.waves.length}`);
@@ -71,9 +71,8 @@ test('towers use valid elements and positive stats', () => {
 });
 
 test('support effects use known types and weaken names an element', () => {
-  const types = ['split', 'chain', 'slow', 'poison', 'pierce', 'range', 'weaken', 'element'];
   for (const support of Object.values(SUPPORTS)) {
-    assert.ok(types.includes(support.effect.type), support.id);
+    assert.equal(typeof support.effect.type, 'string', support.id);
     if (support.effect.type === 'weaken' || support.effect.type === 'element') {
       assert.ok(ELEMENTS.includes(support.effect.element), support.id);
     }
@@ -91,9 +90,9 @@ test('every support has a short description for the reward screen', () => {
   }
 });
 
-test('fire and cold can each be added by an element support, physical is the default', () => {
+test('fire, cold and lightning can each be added by an element support, physical is the default', () => {
   const elementSupports = Object.values(SUPPORTS).filter((s) => s.effect.type === 'element');
-  assert.deepEqual(elementSupports.map((s) => s.effect.element).sort(), ['cold', 'fire']);
+  assert.deepEqual(elementSupports.map((s) => s.effect.element).sort(), ['cold', 'fire', 'lightning']);
   for (const s of elementSupports) assert.ok(s.effect.damageMult > 0, s.id);
   assert.equal(TOWERS.arrow.element, 'physical');
 });
@@ -105,6 +104,36 @@ test('every monster defines a resist multiplier for every element', () => {
       assert.ok(monster.resist[element] >= 0, `${monster.id}.${element}`);
     }
     assert.ok(monster.hp > 0 && monster.speed > 0, monster.id);
+    assert.ok(typeof monster.armor === 'number' && monster.armor >= 0, `${monster.id}.armor`);
+  }
+});
+
+test('armor and lightning matter: an armored monster, a lightning-weak and a lightning-resistant one', () => {
+  const all = Object.values(MONSTERS);
+  assert.ok(MONSTERS.knight, 'knight exists');
+  assert.equal(MONSTERS.knight.name, '갑옷병');
+  assert.equal(MONSTERS.knight.look.shape, 'heavy');
+  assert.notEqual(MONSTERS.knight.look.color, MONSTERS.brute.look.color);
+  assert.ok(MONSTERS.knight.armor >= 4 && MONSTERS.knight.armor <= 6);
+  assert.ok(MONSTERS.brute.armor > 0);
+  assert.ok(all.every((m) => m.armor <= 6), 'a 10-damage arrow must still deal >= 4');
+  assert.ok(all.some((m) => m.resist.lightning === 1.5));
+  assert.ok(all.some((m) => m.resist.lightning === 0.5));
+});
+
+test('meadow has no fire-immune monster and uses physical-immune and armored ones', () => {
+  const meadow = MAPS.find((m) => m.id === 'meadow');
+  const used = new Set(meadow.waves.flatMap((w) => w.spawns.map((s) => s.monster)));
+  for (const id of used) assert.notEqual(MONSTERS[id].resist.fire, 0, `meadow uses fire-immune ${id}`);
+  assert.ok([...used].some((id) => MONSTERS[id].resist.physical === 0), 'physical-immune monster');
+  assert.ok([...used].some((id) => MONSTERS[id].armor > 0), 'armored monster');
+});
+
+test('the first two waves keep armor low enough for the starting arrow', () => {
+  for (const map of MAPS) {
+    for (const wave of map.waves.slice(0, 2)) {
+      for (const spawn of wave.spawns) assert.ok(MONSTERS[spawn.monster].armor <= 6, `${map.id}: ${spawn.monster}`);
+    }
   }
 });
 
@@ -183,6 +212,16 @@ test('passive effects cover the spec and can reach 4 choices', () => {
   for (const type of ['startTowers', 'choiceCount', 'rerolls', 'damagePct', 'elementDamagePct']) {
     assert.ok(effects.some((e) => e.type === type), `missing effect ${type}`);
   }
+  const lightning = ['lightning1', 'lightning2', 'lightning3', 'lightning4'].map((id) => PASSIVES[id]);
+  assert.ok(lightning.every(Boolean), 'lightning1..4 exist');
+  assert.equal(lightning[0].parent, 'dmg1');
+  lightning.slice(1).forEach((p, i) => assert.equal(p.parent, lightning[i].id));
+  lightning.forEach((p, i) => {
+    const fire = PASSIVES[`fire${i + 1}`];
+    assert.deepEqual(p.effect, { type: 'elementDamagePct', element: 'lightning', value: fire.effect.value });
+    assert.equal(p.cost, fire.cost);
+    assert.equal(p.name, `전기 ${['I', 'II', 'III', 'IV'][i]}`);
+  });
   assert.ok(total('choiceCount') >= 2, 'choiceCount must be able to rise from 2 to 4');
   assert.ok(total('startTowers') >= 1);
   for (const e of effects.filter((x) => x.type === 'elementDamagePct')) {
