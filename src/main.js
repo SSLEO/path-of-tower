@@ -1,6 +1,149 @@
-// Entry point. Screens are wired up in Task 8.
+import { MAPS } from './data/maps.js';
+import { createRng } from './core/rng.js';
+import {
+  createRun,
+  placeTower,
+  pickSupport,
+  rerollReward,
+  startNextPhase,
+  tickRun,
+  runPoints,
+  freeCells,
+} from './core/run.js';
+import { buildModifiers, canAllocate, allocate } from './core/passives.js';
+import { loadSave, writeSave, awardRun, unlockedMaps } from './core/save.js';
+import { clampDt } from './core/time.js';
+import { cellFromPoint } from './core/grid.js';
+import { CELL_SIZE, sizeCanvas, drawRun } from './render/canvas.js';
+import { renderMapScreen, renderPassiveScreen, renderRunPanel, runSignature } from './ui/screens.js';
+
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-ctx.fillStyle = '#9ca3af';
-ctx.font = '20px sans-serif';
-ctx.fillText('Path of Tower (working title)', 20, 40);
+const screenEl = document.getElementById('screen');
+const panelEl = document.getElementById('panel');
+
+let save = loadSave(localStorage);
+let run = null;
+let selection = { tower: null, support: null };
+let lastSignature = '';
+let lastTime = 0;
+let rafId = 0;
+let earned = 0;
+
+function persist() {
+  if (!writeSave(localStorage, save)) console.warn('저장 실패: 브라우저 저장소를 쓸 수 없습니다.');
+}
+
+function showMenu(view) {
+  cancelAnimationFrame(rafId);
+  run = null;
+  canvas.style.display = 'none';
+  panelEl.style.display = 'none';
+  screenEl.style.display = 'block';
+  if (view === 'passives') {
+    renderPassiveScreen(screenEl, {
+      save,
+      canAllocate,
+      onAllocate: (id) => {
+        save = allocate(save, id);
+        persist();
+        showMenu('passives');
+      },
+      onBack: () => showMenu('maps'),
+    });
+  } else {
+    renderMapScreen(screenEl, {
+      save,
+      maps: MAPS,
+      unlocked: unlockedMaps(save),
+      onPlay: startRun,
+      onPassives: () => showMenu('passives'),
+    });
+  }
+}
+
+function startRun(map) {
+  run = createRun(map, buildModifiers(save), createRng((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0));
+  selection = { tower: null, support: null };
+  earned = 0;
+  lastSignature = '';
+  sizeCanvas(canvas, map.grid);
+  screenEl.style.display = 'none';
+  canvas.style.display = 'block';
+  panelEl.style.display = 'block';
+  lastTime = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+function highlightCells() {
+  if (!run) return [];
+  if (run.state === 'setup') return freeCells(run);
+  if (run.state === 'reward' && run.reward) {
+    if (!run.reward.towerPlaced && selection.tower) return freeCells(run);
+    if (!run.reward.supportPicked && selection.support) return run.towers.map((t) => t.cell);
+  }
+  return [];
+}
+
+function finishIfOver() {
+  if ((run.state === 'won' || run.state === 'lost') && !run.awarded) {
+    earned = runPoints(run);
+    save = awardRun(save, run);
+    persist();
+  }
+}
+
+function refreshPanel() {
+  const sig = runSignature(run, selection);
+  if (sig === lastSignature) return;
+  lastSignature = sig;
+  renderRunPanel(panelEl, { run, selection, earned }, {
+    onSelectTower: (id) => {
+      selection = { tower: id, support: null };
+    },
+    onSelectSupport: (id) => {
+      selection = { tower: null, support: id };
+    },
+    onReroll: () => {
+      rerollReward(run);
+      selection = { tower: null, support: null };
+    },
+    onNext: () => {
+      if (startNextPhase(run)) selection = { tower: null, support: null };
+    },
+    onExit: () => showMenu('maps'),
+  });
+}
+
+function loop(now) {
+  if (!run) return;
+  const dt = clampDt((now - lastTime) / 1000);
+  lastTime = now;
+  tickRun(run, dt);
+  finishIfOver();
+  drawRun(ctx, run, { highlight: highlightCells() });
+  refreshPanel();
+  rafId = requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('click', (event) => {
+  if (!run) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = (event.clientX - rect.left) * (canvas.width / rect.width);
+  const py = (event.clientY - rect.top) * (canvas.height / rect.height);
+  const cell = cellFromPoint(px, py, run.map.grid, CELL_SIZE);
+  if (!cell) return;
+
+  if (run.state === 'setup') {
+    placeTower(run, 'arrow', cell);
+  } else if (run.state === 'reward' && run.reward) {
+    if (selection.tower && placeTower(run, selection.tower, cell)) {
+      selection.tower = null;
+    } else if (selection.support) {
+      const index = run.towers.findIndex((t) => t.cell[0] === cell[0] && t.cell[1] === cell[1]);
+      if (index >= 0 && pickSupport(run, selection.support, index)) selection.support = null;
+    }
+  }
+});
+
+showMenu('maps');
