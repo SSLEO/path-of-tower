@@ -1,12 +1,16 @@
 import { TOWERS } from '../data/towers.js';
 import { SUPPORTS } from '../data/supports.js';
 import { MONSTERS } from '../data/monsters.js';
-import { createTower, attachSupport, canAttach, towerElement, resolveAttack } from './tower.js';
+import { createTower, attachSupport, canAttach, towerElement, towerCooldown, resolveAttack } from './tower.js';
 import { rollChoices } from './draft.js';
+import { createRng } from './rng.js';
 
 const BASIC_TOWER = 'arrow';
-const SLOW_SECONDS = 2;
-const POISON_SECONDS = 3;
+// seconds each status lasts after (re)application
+const DURATION = { slow: 2, poison: 3, burn: 3, bleed: 3, shock: 3, mark: 3 };
+// statuses with a value field next to their timer; shock has only a timer
+const VALUED = ['slow', 'poison', 'burn', 'bleed', 'mark'];
+const DOT = ['poison', 'burn', 'bleed'];
 const cellKey = ([x, y]) => `${x},${y}`;
 
 /**
@@ -14,10 +18,13 @@ const cellKey = ([x, y]) => `${x},${y}`;
  */
 
 export function createRun(map, mods, rng) {
+  // Crits roll on their own stream so combat never shifts the reward draws of the run rng.
+  const combatRng = createRng(Math.floor(rng() * 4294967296));
   return {
     map,
     mods,
     rng,
+    combatRng,
     state: 'setup', // setup | combat | reward | won | lost
     lives: map.lives,
     towers: [],
@@ -142,24 +149,76 @@ function spawnMonster(run, id) {
     hpNow: hp,
     hpMax: hp,
     speed: def.speed,
+    armor: def.armor ?? 0,
     resist: def.resist,
     progress: 0,
     pos: [...run.map.path[0]],
-    status: { weakened: {}, slow: 0, slowLeft: 0, poison: 0, poisonLeft: 0 },
+    status: createStatus(),
   });
 }
 
-function applyStatus(monster, status) {
-  if (status.type === 'slow') {
-    monster.status.slow = Math.max(monster.status.slow, status.value);
-    monster.status.slowLeft = SLOW_SECONDS;
-  } else if (status.type === 'poison') {
-    monster.status.poison = Math.max(monster.status.poison, status.value);
-    monster.status.poisonLeft = POISON_SECONDS;
-  } else if (status.type === 'weaken') {
-    const current = monster.status.weakened[status.element] ?? 0;
-    monster.status.weakened[status.element] = Math.max(current, status.value);
+/** A fresh monster status (contract v1.2 section 5). burn / bleed / poison hold damage per second. */
+export function createStatus() {
+  return {
+    weakened: {},
+    slow: 0,
+    slowLeft: 0,
+    poison: 0,
+    poisonLeft: 0,
+    burn: 0,
+    burnLeft: 0,
+    bleed: 0,
+    bleedLeft: 0,
+    shockLeft: 0,
+    mark: 0,
+    markLeft: 0,
+  };
+}
+
+/** No stacking: a re-application resets the timer to full and keeps the stronger value. */
+export function applyStatus(monster, status) {
+  monster.status = { ...createStatus(), ...monster.status };
+  const s = monster.status;
+  if (status.type === 'weaken') {
+    s.weakened = { ...s.weakened, [status.element]: Math.max(s.weakened[status.element] ?? 0, status.value) };
+    return;
   }
+  if (!(status.type in DURATION)) return;
+  s[`${status.type}Left`] = DURATION[status.type];
+  if (VALUED.includes(status.type)) s[status.type] = Math.max(s[status.type] ?? 0, status.value);
+}
+
+/** DoT damage (ignores resist, armor and mods) and every timer, for one monster. */
+function tickStatus(m, dt) {
+  const s = m.status;
+  for (const type of DOT) {
+    if (s[`${type}Left`] > 0) m.hpNow -= s[type] * Math.min(dt, s[`${type}Left`]);
+  }
+  for (const type of Object.keys(DURATION)) {
+    const key = `${type}Left`;
+    if (!(s[key] > 0)) continue;
+    s[key] -= dt;
+    if (s[key] <= 0) {
+      s[key] = 0;
+      if (VALUED.includes(type)) s[type] = 0;
+    }
+  }
+}
+
+/** One blast event per directly hit monster that has at least one splashed monster within the radius. */
+function blastEvents(tower, hits, monsters) {
+  const blast = tower.supports.map((id) => SUPPORTS[id].effect).find((e) => e.type === 'blast');
+  if (!blast) return [];
+  const byUid = new Map(monsters.map((m) => [m.uid, m]));
+  const splashed = hits.filter((h) => h.tags.includes('blast')).map((h) => byUid.get(h.uid)).filter(Boolean);
+  if (splashed.length === 0) return [];
+  const centres = [...new Set(hits.filter((h) => !h.tags.includes('blast')).map((h) => h.uid))]
+    .map((uid) => byUid.get(uid))
+    .filter(Boolean);
+  const near = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1]) <= blast.radius;
+  return centres
+    .filter((c) => splashed.some((n) => near(c, n)))
+    .map((c) => ({ type: 'blast', pos: [...c.pos], radius: blast.radius }));
 }
 
 export function tickRun(run, dt) {
@@ -173,17 +232,17 @@ export function tickRun(run, dt) {
   const end = path.length - 1;
   for (const m of run.monsters) {
     const s = m.status;
-    if (s.poisonLeft > 0) {
-      m.hpNow -= s.poison * Math.min(dt, s.poisonLeft);
-      s.poisonLeft -= dt;
-    }
     const slowFactor = s.slowLeft > 0 ? 1 - s.slow : 1;
-    if (s.slowLeft > 0) s.slowLeft -= dt;
+    tickStatus(m, dt);
     m.progress += m.speed * slowFactor * dt;
     m.pos = positionAt(path, m.progress);
   }
 
-  const mods = { damagePct: run.mods.damagePct, elementDamagePct: run.mods.elementDamagePct };
+  const mods = {
+    damagePct: run.mods.damagePct,
+    elementDamagePct: run.mods.elementDamagePct,
+    rng: run.combatRng ?? (() => 1),
+  };
   for (const tower of run.towers) {
     tower.cooldownLeft = (tower.cooldownLeft ?? 0) - dt;
     while (tower.cooldownLeft <= 0) {
@@ -197,11 +256,15 @@ export function tickRun(run, dt) {
         const target = run.monsters.find((m) => m.uid === hit.uid);
         if (!target) continue;
         target.hpNow -= hit.damage;
+        if (hit.tags.includes('shock')) target.status.shockLeft = 0;
         hit.statuses.forEach((st) => applyStatus(target, st));
-        run.events.push({ type: 'shot', from: [...tower.cell], to: [...target.pos], element });
-        run.events.push({ type: 'hit', pos: [...target.pos], damage: hit.damage, element });
+        if (!hit.tags.includes('blast')) {
+          run.events.push({ type: 'shot', from: [...tower.cell], to: [...target.pos], element });
+        }
+        run.events.push({ type: 'hit', pos: [...target.pos], damage: hit.damage, element, tags: [...hit.tags] });
       }
-      tower.cooldownLeft += tower.def.cooldown;
+      run.events.push(...blastEvents(tower, hits, run.monsters));
+      tower.cooldownLeft += towerCooldown(tower);
     }
   }
 
